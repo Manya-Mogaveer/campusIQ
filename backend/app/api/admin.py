@@ -2,13 +2,16 @@ from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, or_
+from sqlalchemy.exc import SQLAlchemyError
 from app.database.session import get_db
 from app.api.deps import get_current_admin
-from app.navigation.graph import graph_manager
+from app.navigation.graph import graph_manager, haversine_distance_meters
 from app.schemas.location import LocationCreate, LocationUpdate, LocationResponse
 from app.schemas.building import BuildingCreate, BuildingUpdate, BuildingResponse
 from app.schemas.analytics import AnalyticsResponse, PopularDestination, IncidentBreakdown, DailyRouteStat
+from app.schemas.pathway import PathNodeInput, PathwayDrawRequest
+from app.models.pathway import DELETED_PATH_EDGE_REASON, DELETED_PATH_NODE_TYPE
 import app.models as m
 
 router = APIRouter(prefix="/admin", tags=["Campus Administration & Intelligence"])
@@ -104,6 +107,131 @@ def admin_update_building(
 
 # --- Pathway Block & Reopen Controls ---
 
+@router.post("/path-nodes", status_code=status.HTTP_201_CREATED)
+def admin_create_path_node(
+    node_in: PathNodeInput,
+    db: Session = Depends(get_db),
+    admin: m.User = Depends(get_current_admin),
+):
+    """Creates a named routing node at an administrator-selected map coordinate."""
+    node = m.PathNode(
+        name=node_in.name,
+        node_type=node_in.node_type,
+        lat=node_in.lat,
+        lng=node_in.lng,
+        is_accessible=node_in.is_accessible,
+    )
+    db.add(node)
+    try:
+        db.commit()
+        db.refresh(node)
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    graph_manager.build_graph(db)
+    return {
+        "id": node.id,
+        "name": node.name,
+        "node_type": node.node_type,
+        "lat": node.lat,
+        "lng": node.lng,
+        "is_accessible": node.is_accessible,
+        "floor_level": node.floor_level,
+        "building_id": node.building_id,
+    }
+
+
+@router.put("/path-nodes/{node_id}")
+def admin_update_path_node(
+    node_id: str,
+    node_in: PathNodeInput,
+    db: Session = Depends(get_db),
+    admin: m.User = Depends(get_current_admin),
+):
+    """Updates a routing node and recalculates distances for connected segments."""
+    node = db.query(m.PathNode).filter(
+        m.PathNode.id == node_id,
+        m.PathNode.node_type != DELETED_PATH_NODE_TYPE,
+    ).first()
+    if not node:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pathway point not found.")
+
+    node.name = node_in.name
+    node.node_type = node_in.node_type
+    node.lat = node_in.lat
+    node.lng = node_in.lng
+    node.is_accessible = node_in.is_accessible
+    connected_edges = db.query(m.PathEdge).filter(
+        or_(m.PathEdge.start_node_id == node.id, m.PathEdge.end_node_id == node.id)
+    ).all()
+    for edge in connected_edges:
+        neighbor_id = edge.end_node_id if edge.start_node_id == node.id else edge.start_node_id
+        neighbor = db.query(m.PathNode).filter(m.PathNode.id == neighbor_id).first()
+        if neighbor:
+            edge.distance_meters = haversine_distance_meters(
+                node.lat,
+                node.lng,
+                neighbor.lat,
+                neighbor.lng,
+            )
+
+    try:
+        db.commit()
+        db.refresh(node)
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    graph_manager.build_graph(db)
+    return {
+        "id": node.id,
+        "name": node.name,
+        "node_type": node.node_type,
+        "lat": node.lat,
+        "lng": node.lng,
+        "is_accessible": node.is_accessible,
+        "floor_level": node.floor_level,
+        "building_id": node.building_id,
+        "updated_segment_count": len(connected_edges),
+    }
+
+
+@router.delete("/path-nodes/{node_id}")
+def admin_delete_path_node(
+    node_id: str,
+    db: Session = Depends(get_db),
+    admin: m.User = Depends(get_current_admin),
+):
+    """Removes a routing node from live maps and routing without discarding seed/history records."""
+    node = db.query(m.PathNode).filter(
+        m.PathNode.id == node_id,
+        m.PathNode.node_type != DELETED_PATH_NODE_TYPE,
+    ).first()
+    if not node:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pathway point not found.")
+
+    connected_edges = db.query(m.PathEdge).filter(
+        or_(m.PathEdge.start_node_id == node.id, m.PathEdge.end_node_id == node.id)
+    ).all()
+    try:
+        node.node_type = DELETED_PATH_NODE_TYPE
+        node.is_accessible = False
+        for edge in connected_edges:
+            edge.is_blocked = True
+            edge.block_reason = DELETED_PATH_EDGE_REASON
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    graph_manager.build_graph(db)
+    return {
+        "message": f"Point removed from live navigation with {len(connected_edges)} connected segment(s).",
+        "deleted_segment_count": len(connected_edges),
+    }
+
+
 @router.patch("/paths/{path_id}/block")
 def admin_block_path(
     path_id: str,
@@ -112,7 +240,13 @@ def admin_block_path(
     admin: m.User = Depends(get_current_admin),
 ):
     """Blocks a pathway segment and immediately updates live navigation graph."""
-    edge = db.query(m.PathEdge).filter(m.PathEdge.id == path_id).first()
+    edge = db.query(m.PathEdge).filter(
+        m.PathEdge.id == path_id,
+        or_(
+            m.PathEdge.block_reason.is_(None),
+            m.PathEdge.block_reason != DELETED_PATH_EDGE_REASON,
+        ),
+    ).first()
     if not edge:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pathway edge not found")
 
@@ -136,7 +270,13 @@ def admin_reopen_path(
     admin: m.User = Depends(get_current_admin),
 ):
     """Reopens a pathway segment and restores it to active routing graph."""
-    edge = db.query(m.PathEdge).filter(m.PathEdge.id == path_id).first()
+    edge = db.query(m.PathEdge).filter(
+        m.PathEdge.id == path_id,
+        or_(
+            m.PathEdge.block_reason.is_(None),
+            m.PathEdge.block_reason != DELETED_PATH_EDGE_REASON,
+        ),
+    ).first()
     if not edge:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pathway edge not found")
 
@@ -149,6 +289,164 @@ def admin_reopen_path(
         "id": edge.id,
         "is_blocked": False,
         "message": "Pathway segment REOPENED. Routing graph recalculated.",
+    }
+
+
+@router.post("/paths/draw", status_code=status.HTTP_201_CREATED)
+def admin_draw_pathway(
+    pathway_in: PathwayDrawRequest,
+    db: Session = Depends(get_db),
+    admin: m.User = Depends(get_current_admin),
+):
+    """Creates a pathway or redraws an existing segment with saved map waypoints."""
+    if pathway_in.start_node_id == pathway_in.end_node_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Choose different start and end nodes.",
+        )
+
+    start_node = db.query(m.PathNode).filter(
+        m.PathNode.id == pathway_in.start_node_id,
+        m.PathNode.node_type != DELETED_PATH_NODE_TYPE,
+    ).first()
+    end_node = db.query(m.PathNode).filter(
+        m.PathNode.id == pathway_in.end_node_id,
+        m.PathNode.node_type != DELETED_PATH_NODE_TYPE,
+    ).first()
+    if not start_node or not end_node:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The selected start or end node no longer exists. Refresh the pathway editor.",
+        )
+
+    existing_edge = None
+    if pathway_in.replace_edge_id:
+        existing_edge = db.query(m.PathEdge).filter(
+            m.PathEdge.id == pathway_in.replace_edge_id,
+            or_(
+                m.PathEdge.block_reason.is_(None),
+                m.PathEdge.block_reason != DELETED_PATH_EDGE_REASON,
+            ),
+        ).first()
+        if not existing_edge:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="The pathway segment to redraw no longer exists. Refresh the pathway editor.",
+            )
+        if (
+            existing_edge.start_node_id != pathway_in.start_node_id
+            or existing_edge.end_node_id != pathway_in.end_node_id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="The selected segment endpoints changed. Refresh the pathway editor and try again.",
+            )
+    else:
+        duplicate = db.query(m.PathEdge).filter(
+            or_(
+                m.PathEdge.block_reason.is_(None),
+                m.PathEdge.block_reason != DELETED_PATH_EDGE_REASON,
+            ),
+            (
+                (m.PathEdge.start_node_id == pathway_in.start_node_id)
+                & (m.PathEdge.end_node_id == pathway_in.end_node_id)
+            )
+            | (
+                (m.PathEdge.start_node_id == pathway_in.end_node_id)
+                & (m.PathEdge.end_node_id == pathway_in.start_node_id)
+            )
+        ).first()
+        if duplicate:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A pathway already connects these nodes. Choose “Redraw an existing segment” instead.",
+            )
+
+    route_nodes = [start_node]
+    for index, point in enumerate(pathway_in.waypoints, start=1):
+        route_nodes.append(
+            m.PathNode(
+                name=f"Pathway point {index} - {pathway_in.description[:180]}",
+                node_type="pathway_point",
+                lat=point.lat,
+                lng=point.lng,
+                floor_level=0,
+                is_accessible=True,
+            )
+        )
+    route_nodes.append(end_node)
+
+    segment_distances = []
+    for first, second in zip(route_nodes, route_nodes[1:]):
+        distance = haversine_distance_meters(first.lat, first.lng, second.lat, second.lng)
+        if distance < 0.5:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Two consecutive pathway points are too close. Move or remove the overlapping point.",
+            )
+        segment_distances.append(distance)
+
+    try:
+        for node in route_nodes[1:-1]:
+            db.add(node)
+        db.flush()
+
+        saved_segments = []
+        total_distance = 0.0
+        for index, (first, second, distance) in enumerate(
+            zip(route_nodes, route_nodes[1:], segment_distances)
+        ):
+            if index == 0 and existing_edge:
+                edge = existing_edge
+                edge.end_node_id = second.id
+                edge.distance_meters = distance
+                edge.pathway_type = pathway_in.pathway_type
+                edge.is_wheelchair_accessible = pathway_in.is_wheelchair_accessible
+                edge.has_stairs = pathway_in.has_stairs
+                edge.has_ramp = pathway_in.has_ramp
+                edge.slope_degrees = pathway_in.slope_degrees
+                edge.description = pathway_in.description
+            else:
+                edge = m.PathEdge(
+                    start_node_id=first.id,
+                    end_node_id=second.id,
+                    distance_meters=distance,
+                    pathway_type=pathway_in.pathway_type,
+                    is_bidirectional=existing_edge.is_bidirectional if existing_edge else True,
+                    is_blocked=existing_edge.is_blocked if existing_edge else False,
+                    is_wheelchair_accessible=pathway_in.is_wheelchair_accessible,
+                    has_stairs=pathway_in.has_stairs,
+                    has_ramp=pathway_in.has_ramp,
+                    slope_degrees=pathway_in.slope_degrees,
+                    block_reason=existing_edge.block_reason if existing_edge else None,
+                    description=pathway_in.description,
+                )
+                db.add(edge)
+                db.flush()
+            saved_segments.append(
+                {
+                    "id": edge.id,
+                    "start_node_id": first.id,
+                    "end_node_id": second.id,
+                    "distance_meters": distance,
+                }
+            )
+            total_distance += distance
+
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    graph_manager.build_graph(db)
+    return {
+        "message": "Pathway saved. Live navigation graph updated.",
+        "total_distance_meters": round(total_distance, 1),
+        "waypoints": [
+            {"id": node.id, "name": node.name, "lat": node.lat, "lng": node.lng}
+            for node in route_nodes[1:-1]
+        ],
+        "segments": saved_segments,
     }
 
 

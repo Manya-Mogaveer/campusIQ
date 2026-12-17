@@ -1,10 +1,12 @@
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
 from app.database.session import get_db
 from app.navigation.graph import graph_manager
 from app.navigation.router import calculate_route, calculate_alternatives
 from app.schemas.navigation import RouteRequest, RouteResponse, AlternativeRoutesResponse
+from app.models.pathway import DELETED_PATH_EDGE_REASON, DELETED_PATH_NODE_TYPE
 import app.models as m
 
 router = APIRouter(prefix="/navigation", tags=["Navigation Engine"])
@@ -13,7 +15,7 @@ router = APIRouter(prefix="/navigation", tags=["Navigation Engine"])
 @router.get("/nodes")
 def get_path_nodes(db: Session = Depends(get_db)):
     """Returns all routing network path nodes for map rendering and dropdowns."""
-    nodes = db.query(m.PathNode).all()
+    nodes = db.query(m.PathNode).filter(m.PathNode.node_type != DELETED_PATH_NODE_TYPE).all()
     return [
         {
             "id": n.id,
@@ -32,11 +34,22 @@ def get_path_nodes(db: Session = Depends(get_db)):
 @router.get("/edges")
 def get_path_edges(db: Session = Depends(get_db)):
     """Returns all pathway segments with attributes for map overlay rendering."""
-    edges = db.query(m.PathEdge).all()
+    edges = db.query(m.PathEdge).filter(
+        or_(
+            m.PathEdge.block_reason.is_(None),
+            m.PathEdge.block_reason != DELETED_PATH_EDGE_REASON,
+        )
+    ).all()
     results = []
     for e in edges:
-        start_n = db.query(m.PathNode).filter(m.PathNode.id == e.start_node_id).first()
-        end_n = db.query(m.PathNode).filter(m.PathNode.id == e.end_node_id).first()
+        start_n = db.query(m.PathNode).filter(
+            m.PathNode.id == e.start_node_id,
+            m.PathNode.node_type != DELETED_PATH_NODE_TYPE,
+        ).first()
+        end_n = db.query(m.PathNode).filter(
+            m.PathNode.id == e.end_node_id,
+            m.PathNode.node_type != DELETED_PATH_NODE_TYPE,
+        ).first()
         if start_n and end_n:
             results.append({
                 "id": e.id,

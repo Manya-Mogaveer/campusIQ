@@ -174,8 +174,8 @@ def seed_database(db: Session) -> None:
             "contact_phone": "+91 824 2274730",
             "contact_email": "library@srinivasgroup.com",
             "status": "open",
-            "open_time": "08:30 AM",
-            "close_time": "08:00 PM",
+            "open_time": "09:30 AM",
+            "close_time": "4:45 PM",
             "days_active": "Mon - Sat",
         },
         {
@@ -188,8 +188,8 @@ def seed_database(db: Session) -> None:
             "contact_phone": "+91 824 2274731",
             "contact_email": "canteen@srinivasgroup.com",
             "status": "open",
-            "open_time": "07:30 AM",
-            "close_time": "06:00 PM",
+            "open_time": "09:30 AM",
+            "close_time": "4:45 PM",
             "days_active": "All 7 Days",
         },
         {
@@ -202,8 +202,8 @@ def seed_database(db: Session) -> None:
             "contact_phone": "+91 824 2274732",
             "contact_email": "health@srinivasgroup.com",
             "status": "open",
-            "open_time": "09:00 AM",
-            "close_time": "05:00 PM",
+            "open_time": "09:30 AM",
+            "close_time": "4:45 PM",
             "days_active": "Mon - Sat",
         },
         {
@@ -216,8 +216,8 @@ def seed_database(db: Session) -> None:
             "contact_phone": "+91 824 2274733",
             "contact_email": "sports@srinivasgroup.com",
             "status": "open",
-            "open_time": "06:00 AM",
-            "close_time": "07:30 PM",
+            "open_time": "09:30 AM",
+            "close_time": "4:45 PM",
             "days_active": "Mon - Sat",
         }
     ]
@@ -248,6 +248,10 @@ def seed_database(db: Session) -> None:
                 updated_by="System Initializer",
             )
             db.add(fac_status)
+        elif existing.status:
+            existing.status.open_time = item["open_time"]
+            existing.status.close_time = item["close_time"]
+            existing.operating_hours = "09:30 AM - 4:45 PM"
     db.commit()
 
     # 8. Seed Floors & Rooms for Indoor Module

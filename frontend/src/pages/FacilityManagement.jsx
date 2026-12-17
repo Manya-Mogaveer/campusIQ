@@ -19,8 +19,8 @@ export default function FacilityManagement() {
   const [selectedFacility, setSelectedFacility] = useState(null);
 
   const [statusVal, setStatusVal] = useState('open');
-  const [openTime, setOpenTime] = useState('08:30 AM');
-  const [closeTime, setCloseTime] = useState('05:30 PM');
+  const [openTime, setOpenTime] = useState('09:30 AM');
+  const [closeTime, setCloseTime] = useState('4:45 PM');
   const [notice, setNotice] = useState('');
 
   const [feedbackMsg, setFeedbackMsg] = useState('');
@@ -45,8 +45,8 @@ export default function FacilityManagement() {
   const handleOpenEdit = (fac) => {
     setSelectedFacility(fac);
     setStatusVal(fac.status?.status || 'open');
-    setOpenTime(fac.status?.open_time || '08:30 AM');
-    setCloseTime(fac.status?.close_time || '05:30 PM');
+    setOpenTime(fac.status?.open_time || '09:30 AM');
+    setCloseTime(fac.status?.close_time || '4:45 PM');
     setNotice(fac.status?.notice || '');
     setModalOpen(true);
   };

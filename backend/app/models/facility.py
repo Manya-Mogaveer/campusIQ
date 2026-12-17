@@ -16,7 +16,7 @@ class Facility(Base, TimestampMixin):
     description = Column(Text, nullable=True)
     contact_phone = Column(String(50), nullable=True)
     contact_email = Column(String(100), nullable=True)
-    operating_hours = Column(String(100), default="08:30 AM - 05:30 PM", nullable=False)
+    operating_hours = Column(String(100), default="09:30 AM - 4:45 PM", nullable=False)
 
     # Relationships
     building = relationship("Building", back_populates="facilities")
@@ -33,8 +33,8 @@ class FacilityStatus(Base, TimestampMixin):
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     facility_id = Column(String(36), ForeignKey("facilities.id", ondelete="CASCADE"), unique=True, nullable=False)
     status = Column(String(50), default="open", nullable=False)  # open, closed, maintenance, temporary_closure
-    open_time = Column(String(20), default="08:30", nullable=True)
-    close_time = Column(String(20), default="17:30", nullable=True)
+    open_time = Column(String(20), default="09:30 AM", nullable=True)
+    close_time = Column(String(20), default="4:45 PM", nullable=True)
     days_active = Column(String(100), default="Monday to Saturday", nullable=False)
     notice = Column(String(255), nullable=True)
     updated_by = Column(String(255), nullable=True)

@@ -2,6 +2,7 @@ import math
 import networkx as nx
 from sqlalchemy.orm import Session
 import app.models as m
+from app.models.pathway import DELETED_PATH_EDGE_REASON, DELETED_PATH_NODE_TYPE
 
 
 def haversine_distance_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -50,6 +51,8 @@ class CampusGraphManager:
         # Add all nodes
         nodes = db.query(m.PathNode).all()
         for node in nodes:
+            if node.node_type == DELETED_PATH_NODE_TYPE:
+                continue
             G.add_node(
                 node.id,
                 name=node.name,
@@ -63,6 +66,12 @@ class CampusGraphManager:
         # Add edges
         edges = db.query(m.PathEdge).all()
         for edge in edges:
+            if (
+                edge.block_reason == DELETED_PATH_EDGE_REASON
+                or edge.start_node_id not in G
+                or edge.end_node_id not in G
+            ):
+                continue
             G.add_edge(
                 edge.start_node_id,
                 edge.end_node_id,

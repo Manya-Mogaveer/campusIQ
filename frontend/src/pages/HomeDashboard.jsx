@@ -11,7 +11,6 @@ import {
   Building2,
   MapPin,
   Route,
-  Accessibility,
   ArrowRight,
   Clock,
   CheckCircle2,
@@ -19,7 +18,6 @@ import {
   QrCode,
   Shield,
   Layers,
-  Sparkles,
   LocateFixed,
 } from 'lucide-react';
 
@@ -121,7 +119,6 @@ export default function HomeDashboard() {
   };
 
   const blockedCount = pathways.filter((p) => p.is_blocked).length;
-  const accessibleCount = locations.filter((l) => l.is_accessible).length;
 
   return (
     <div className="space-y-6">
@@ -139,10 +136,6 @@ export default function HomeDashboard() {
         </div>
 
         <div className="relative z-10 max-w-2xl">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/25 text-blue-300 text-xs font-semibold uppercase tracking-wider mb-3 border border-blue-400/40 backdrop-blur-md">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Intelligent Spatial Navigation</span>
-          </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight drop-shadow-md">
             Srinivas Institute of Technology
           </h1>
@@ -182,7 +175,7 @@ export default function HomeDashboard() {
       </div>
 
       {/* KPI Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3.5">
           <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
             <Building2 className="w-5 h-5" />
@@ -200,16 +193,6 @@ export default function HomeDashboard() {
           <div>
             <p className="text-xs text-slate-500 font-medium">Searchable POIs</p>
             <p className="text-xl font-bold text-slate-900">{locations.length}</p>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-            <Accessibility className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">Wheelchair Waypoints</p>
-            <p className="text-xl font-bold text-slate-900">{accessibleCount}</p>
           </div>
         </div>
 

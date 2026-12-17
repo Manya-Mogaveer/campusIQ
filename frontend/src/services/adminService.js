@@ -50,4 +50,31 @@ export const adminService = {
       method: 'PATCH',
     });
   },
+
+  createPathNode: async (nodeData) => {
+    return apiRequest('/admin/path-nodes', {
+      method: 'POST',
+      body: JSON.stringify(nodeData),
+    });
+  },
+
+  updatePathNode: async (nodeId, nodeData) => {
+    return apiRequest(`/admin/path-nodes/${nodeId}`, {
+      method: 'PUT',
+      body: JSON.stringify(nodeData),
+    });
+  },
+
+  deletePathNode: async (nodeId) => {
+    return apiRequest(`/admin/path-nodes/${nodeId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  drawPathway: async (pathwayData) => {
+    return apiRequest('/admin/paths/draw', {
+      method: 'POST',
+      body: JSON.stringify(pathwayData),
+    });
+  },
 };

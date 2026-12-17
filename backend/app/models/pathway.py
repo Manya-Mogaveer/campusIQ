@@ -4,6 +4,9 @@ from sqlalchemy.orm import relationship
 from app.database.session import Base
 from app.models.base import TimestampMixin
 
+DELETED_PATH_NODE_TYPE = "__deleted__"
+DELETED_PATH_EDGE_REASON = "__deleted_with_point__"
+
 
 class PathNode(Base, TimestampMixin):
     __tablename__ = "path_nodes"
