@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 
@@ -24,11 +24,18 @@ import AnalyticsPage from './pages/AnalyticsPage';
 
 function ProtectedAdminRoute({ children }) {
   const { user, loading, isAdmin } = useAuth();
+  const location = useLocation();
   if (loading) {
     return <div className="p-8 text-center text-xs text-slate-500">Verifying admin credentials...</div>;
   }
   if (!user || !isAdmin) {
-    return <Navigate to="/login" replace />;
+    return (
+      <Navigate
+        to="/login?portal=admin"
+        state={{ from: location, portal: 'admin' }}
+        replace
+      />
+    );
   }
   return children;
 }

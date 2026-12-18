@@ -54,7 +54,7 @@ def test_calculate_alternatives():
         "/api/navigation/alternatives",
         json={
             "start_node_id": "node-gate-main",
-            "end_node_id": "node-ent-sports",
+            "end_node_id": "08a519d8-76b7-4918-bc45-58ccca173d09",
             "wheelchair_mode": False,
         },
     )

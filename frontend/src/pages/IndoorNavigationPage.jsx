@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { buildingService } from '../services/buildingService';
 import { apiRequest } from '../services/api';
 import {
@@ -10,9 +11,11 @@ import {
   Users,
   Compass,
   ArrowRight,
+  Navigation,
 } from 'lucide-react';
 
 export default function IndoorNavigationPage() {
+  const navigate = useNavigate();
   const [buildings, setBuildings] = useState([]);
   const [selectedBldg, setSelectedBldg] = useState(null);
   const [floors, setFloors] = useState([]);
@@ -161,6 +164,21 @@ export default function IndoorNavigationPage() {
                   </span>
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/navigate?dest_lat=${selectedBldg.lat}&dest_lng=${selectedBldg.lng}&dest_name=${encodeURIComponent(
+                      selectedBldg.name
+                    )}`
+                  )
+                }
+                className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-2"
+              >
+                <Navigation className="w-4 h-4" />
+                <span>Navigate to Building</span>
+              </button>
             </div>
           </div>
 

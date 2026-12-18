@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import {
   Compass,
@@ -23,6 +23,8 @@ import {
 
 export default function Sidebar({ isOpen, onClose }) {
   const { user, logout, isAdmin } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   // Close on Escape key
   useEffect(() => {
@@ -114,6 +116,7 @@ export default function Sidebar({ isOpen, onClose }) {
                 onClick={() => {
                   logout();
                   onClose();
+                  navigate('/');
                 }}
                 className="text-slate-400 hover:text-red-600 p-1 rounded-md hover:bg-white transition"
                 title="Sign out"
@@ -129,6 +132,7 @@ export default function Sidebar({ isOpen, onClose }) {
               </div>
               <NavLink
                 to="/auth"
+                state={{ from: location }}
                 onClick={onClose}
                 className="px-2.5 py-1 text-[11px] font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs transition"
               >
@@ -170,6 +174,7 @@ export default function Sidebar({ isOpen, onClose }) {
               </p>
               <NavLink
                 to="/auth"
+                state={{ from: location }}
                 onClick={onClose}
                 className={({ isActive }) =>
                   `flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-xl transition ${

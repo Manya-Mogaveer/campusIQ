@@ -37,6 +37,16 @@ export default function NavigationPage() {
   const [avoidStairs, setAvoidStairs] = useState(false);
   const algorithm = 'astar'; // A* algorithm as permanent default
 
+  // URL coordinate resolution state
+  const [resolvingParams, setResolvingParams] = useState(() => {
+    const sLat = searchParams.get('start_lat');
+    const sLng = searchParams.get('start_lng');
+    const dLat = searchParams.get('dest_lat');
+    const dLng = searchParams.get('dest_lng');
+    return Boolean((sLat && sLng) || (dLat && dLng));
+  });
+  const [destFeedback, setDestFeedback] = useState(null);
+
   // GPS Location state
   const [userGpsCoords, setUserGpsCoords] = useState(null);
   const [resolvingGps, setResolvingGps] = useState(false);
@@ -69,12 +79,137 @@ export default function NavigationPage() {
     fetchPrerequisites();
   }, []);
 
+  // Resolve route triggers passed via URL query params (?start, ?end, ?start_lat/lng, ?dest_lat/lng, ?wheelchair)
+  useEffect(() => {
+    let cancelled = false;
+
+    const syncFromSearchParams = async () => {
+      const startParam = searchParams.get('start');
+      const endParam = searchParams.get('end');
+      const wheelchairParam = searchParams.get('wheelchair');
+      const originName = searchParams.get('origin_name');
+      const destName = searchParams.get('dest_name');
+
+      const startLatRaw = searchParams.get('start_lat');
+      const startLngRaw = searchParams.get('start_lng');
+      const destLatRaw = searchParams.get('dest_lat');
+      const destLngRaw = searchParams.get('dest_lng');
+
+      const startLat = startLatRaw !== null ? Number(startLatRaw) : NaN;
+      const startLng = startLngRaw !== null ? Number(startLngRaw) : NaN;
+      const destLat = destLatRaw !== null ? Number(destLatRaw) : NaN;
+      const destLng = destLngRaw !== null ? Number(destLngRaw) : NaN;
+
+      const hasStartCoords = startLatRaw !== null && startLngRaw !== null && Number.isFinite(startLat) && Number.isFinite(startLng);
+      const hasDestCoords = destLatRaw !== null && destLngRaw !== null && Number.isFinite(destLat) && Number.isFinite(destLng);
+
+      if (wheelchairParam !== null) {
+        setWheelchairMode(wheelchairParam === 'true');
+      }
+
+      setDestFeedback(null);
+      if (startParam) {
+        setStartNode(startParam);
+        setGpsFeedback(
+          originName
+            ? {
+                type: 'success',
+                offCampus: false,
+                message: `Origin set from checkpoint: ${originName}.`,
+              }
+            : null
+        );
+      } else if (!hasStartCoords) {
+        setGpsFeedback(null);
+      }
+
+      if (endParam) {
+        setEndNode(endParam);
+      }
+
+      if (!hasStartCoords && !hasDestCoords) {
+        setResolvingParams(false);
+        return;
+      }
+
+      setResolvingParams(true);
+      try {
+        const tasks = [];
+
+        if (!startParam && hasStartCoords) {
+          tasks.push(
+            navigationService.resolveNearestNode(startLat, startLng).then((snapRes) => {
+              if (cancelled || !snapRes) return;
+              if (!snapRes.is_within_campus) {
+                const distKm = (snapRes.distance_meters / 1000).toFixed(1);
+                setStartNode(snapRes.default_entrance_id || 'node-gate-main');
+                setGpsFeedback({
+                  type: 'warning',
+                  offCampus: true,
+                  message: `Your GPS position is ${distKm} km away, outside the mapped SIT Valachil campus pedestrian network. Defaulted origin to ${snapRes.default_entrance_name || 'SIT Main Entrance Gate'}.`,
+                  defaultEntrance: snapRes.default_entrance_id || 'node-gate-main',
+                  defaultEntranceName: snapRes.default_entrance_name || 'SIT Main Entrance Gate',
+                });
+              } else {
+                setStartNode(snapRes.node_id);
+                setGpsFeedback({
+                  type: 'success',
+                  offCampus: false,
+                  message: originName
+                    ? `Origin "${originName}" snapped to waypoint: ${snapRes.name} (${snapRes.distance_meters}m away).`
+                    : `GPS Snapped to nearest campus point: ${snapRes.name} (${snapRes.distance_meters}m away).`,
+                });
+              }
+            })
+          );
+        }
+
+        if (!endParam && hasDestCoords) {
+          tasks.push(
+            navigationService.resolveNearestNode(destLat, destLng).then((snapRes) => {
+              if (cancelled || !snapRes?.node_id) return;
+              setEndNode(snapRes.node_id);
+              if (destName) {
+                setDestFeedback({
+                  type: snapRes.is_within_campus ? 'success' : 'warning',
+                  message: snapRes.is_within_campus
+                    ? `Destination "${destName}" routed via nearest waypoint: ${snapRes.name}.`
+                    : `"${destName}" is ${Math.round(snapRes.distance_meters)}m from nearest waypoint: ${snapRes.name}.`,
+                });
+              }
+            })
+          );
+        }
+
+        await Promise.all(tasks);
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg(err.message || 'Could not resolve selected map coordinates to a campus waypoint.');
+        }
+      } finally {
+        if (!cancelled) {
+          setResolvingParams(false);
+        }
+      }
+    };
+
+    syncFromSearchParams();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams]);
+
   // Auto solve route if params exist on mount or change
   useEffect(() => {
+    if (resolvingParams) return;
     if (startNode && endNode && startNode !== endNode) {
       handleCalculateRoute();
+    } else if (startNode && endNode && startNode === endNode) {
+      setActiveRoute(null);
+      setAlternatives([]);
+      setErrorMsg('Start location and destination both map to the same waypoint. Choose a different origin or use GPS.');
     }
-  }, [startNode, endNode, wheelchairMode, avoidStairs]);
+  }, [startNode, endNode, wheelchairMode, avoidStairs, resolvingParams]);
 
   const handleCalculateRoute = async () => {
     if (!startNode || !endNode) {
@@ -318,7 +453,10 @@ export default function NavigationPage() {
               </label>
               <select
                 value={endNode}
-                onChange={(e) => setEndNode(e.target.value)}
+                onChange={(e) => {
+                  setDestFeedback(null);
+                  setEndNode(e.target.value);
+                }}
                 className="w-full text-xs rounded-xl border-slate-300 focus:border-blue-500 focus:ring-blue-500 bg-slate-50 py-2.5 px-3"
               >
                 <option value="">Select destination waypoint...</option>
@@ -330,7 +468,18 @@ export default function NavigationPage() {
               </select>
             </div>
 
-            
+            {destFeedback && (
+              <div
+                className={`p-3 rounded-xl text-xs border animate-in fade-in flex items-start gap-1.5 font-semibold ${
+                  destFeedback.type === 'warning'
+                    ? 'bg-amber-50 text-amber-800 border-amber-300'
+                    : 'bg-blue-50 text-blue-800 border-blue-200'
+                }`}
+              >
+                <MapPin className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <span>{destFeedback.message}</span>
+              </div>
+            )}
 
             {errorMsg && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-start gap-2">

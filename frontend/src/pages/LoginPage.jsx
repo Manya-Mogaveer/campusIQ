@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { authService } from '../services/authService';
 import {
@@ -8,6 +8,7 @@ import {
   Mail,
   User,
   Shield,
+  GraduationCap,
   ArrowRight,
   AlertCircle,
   CheckCircle2,
@@ -15,6 +16,7 @@ import {
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
 
   const [isRegister, setIsRegister] = useState(false);
@@ -44,8 +46,17 @@ export default function LoginPage() {
         setSuccessMsg('Account registered successfully! Signing you in...');
       }
 
-      await login(email, password);
-      navigate('/admin');
+      const loggedInUser = await login(email, password);
+      const fromLocation = location.state?.from;
+      const fromPath = fromLocation?.pathname
+        ? `${fromLocation.pathname}${fromLocation.search || ''}`
+        : null;
+
+      if (loggedInUser?.role === 'admin') {
+        navigate(fromPath && fromPath.startsWith('/admin') ? fromPath : '/admin', { replace: true });
+      } else {
+        navigate(fromPath && !fromPath.startsWith('/admin') ? fromPath : '/dashboard', { replace: true });
+      }
     } catch (err) {
       setErrorMsg(err.message || 'Authentication failed. Please verify credentials.');
     } finally {
@@ -57,6 +68,10 @@ export default function LoginPage() {
     if (type === 'admin') {
       setEmail('admin@srinivasgroup.com');
       setPassword('AdminPassword123!');
+      setIsRegister(false);
+    } else if (type === 'faculty') {
+      setEmail('faculty@srinivasgroup.com');
+      setPassword('FacultyPassword123!');
       setIsRegister(false);
     } else {
       setEmail('student@srinivasgroup.com');
@@ -86,14 +101,22 @@ export default function LoginPage() {
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block text-center">
             One-Click Demo Credentials
           </span>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => handleFillDemo('admin')}
               className="py-1.5 px-2 bg-white hover:bg-blue-50 text-blue-700 border border-slate-200 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 shadow-2xs"
             >
               <Shield className="w-3.5 h-3.5 text-blue-600" />
-              <span>Admin Demo</span>
+              <span>Admin</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleFillDemo('faculty')}
+              className="py-1.5 px-2 bg-white hover:bg-rose-50 text-rose-700 border border-slate-200 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 shadow-2xs"
+            >
+              <GraduationCap className="w-3.5 h-3.5 text-rose-600" />
+              <span>Faculty</span>
             </button>
             <button
               type="button"
@@ -101,7 +124,7 @@ export default function LoginPage() {
               className="py-1.5 px-2 bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-200 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 shadow-2xs"
             >
               <User className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Student Demo</span>
+              <span>Student</span>
             </button>
           </div>
         </div>
@@ -122,22 +145,39 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {isRegister && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Full Name
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="e.g. Dr. Raghavendra / Priya Rao"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50"
-                  required
-                />
+            <>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Full Name
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="e.g. Dr. Raghavendra / Priya Rao"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50"
+                    required
+                  />
+                </div>
               </div>
-            </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Campus Role
+                </label>
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50"
+                >
+                  <option value="student">Student</option>
+                  <option value="faculty">Faculty / Staff</option>
+                  <option value="visitor">Visitor</option>
+                </select>
+              </div>
+            </>
           )}
 
           <div>
@@ -184,7 +224,7 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="text-center pt-2 border-t border-slate-100">
+        <div className="text-center pt-2 border-t border-slate-100 space-y-2">
           <button
             type="button"
             onClick={() => {
@@ -192,12 +232,18 @@ export default function LoginPage() {
               setErrorMsg('');
               setSuccessMsg('');
             }}
-            className="text-xs text-blue-600 hover:text-blue-800 font-semibold"
+            className="text-xs text-blue-600 hover:text-blue-800 font-semibold block w-full"
           >
             {isRegister
               ? 'Already registered? Sign in here'
               : "Don't have an account? Register as campus member"}
           </button>
+          <Link
+            to="/"
+            className="text-[11px] text-slate-500 hover:text-slate-800 font-medium inline-block"
+          >
+            &larr; Back to Role Portal & Visitor Access
+          </Link>
         </div>
       </div>
     </div>

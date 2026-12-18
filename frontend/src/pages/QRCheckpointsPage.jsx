@@ -55,8 +55,15 @@ export default function QRCheckpointsPage() {
 
   const handleStartNavigationFromCheckpoint = () => {
     if (activeCheckpoint) {
-      const nodeParam = activeCheckpoint.associated_node_id || '';
-      navigate(`/navigate?start=${nodeParam}&origin_name=${encodeURIComponent(activeCheckpoint.name)}`);
+      const params = new URLSearchParams();
+      if (activeCheckpoint.associated_node_id) {
+        params.set('start', activeCheckpoint.associated_node_id);
+      } else if (activeCheckpoint.lat != null && activeCheckpoint.lng != null) {
+        params.set('start_lat', String(activeCheckpoint.lat));
+        params.set('start_lng', String(activeCheckpoint.lng));
+      }
+      params.set('origin_name', activeCheckpoint.name);
+      navigate(`/navigate?${params.toString()}`);
     }
   };
 

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import sitCampusBg from '../assets/sit.jpg';
 import LoadingScreen from './LoadingScreen';
@@ -17,10 +17,16 @@ import {
 
 export default function AuthPortalPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { login } = useAuth();
 
+  const requestedPortal = location.state?.portal || searchParams.get('portal');
+  const validPortals = ['student', 'faculty', 'admin'];
+  const initialPortal = validPortals.includes(requestedPortal) ? requestedPortal : null;
+
   // Flip State for Cards: null | 'student' | 'faculty' | 'admin'
-  const [flippedCard, setFlippedCard] = useState(null);
+  const [flippedCard, setFlippedCard] = useState(initialPortal);
 
   // Loading Screen State: triggers the high-tech progressive loading screen
   const [showLoading, setShowLoading] = useState(false);
@@ -41,6 +47,31 @@ export default function AuthPortalPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  useEffect(() => {
+    const nextPortal = location.state?.portal || searchParams.get('portal');
+    if (validPortals.includes(nextPortal)) {
+      setFlippedCard(nextPortal);
+      setErrorMsg('');
+    }
+  }, [location.state, searchParams]);
+
+  const handleSelectPortal = (portal) => {
+    setErrorMsg('');
+    setFlippedCard(portal);
+  };
+
+  const resolvePostLoginRoute = (userRole) => {
+    const fromLocation = location.state?.from;
+    const fromPath = fromLocation?.pathname
+      ? `${fromLocation.pathname}${fromLocation.search || ''}`
+      : null;
+
+    if (userRole === 'admin') {
+      return fromPath && fromPath.startsWith('/admin') ? fromPath : '/admin';
+    }
+    return fromPath && !fromPath.startsWith('/admin') ? fromPath : '/dashboard';
+  };
+
   // Handle Login submission
   const handlePerformLogin = async (e, roleType) => {
     e.preventDefault();
@@ -60,12 +91,7 @@ export default function AuthPortalPage() {
 
     try {
       const user = await login(emailToUse, passwordToUse);
-      // Trigger the loading screen sequence before navigating
-      if (user.role === 'admin') {
-        setTargetDestination('/admin');
-      } else {
-        setTargetDestination('/dashboard');
-      }
+      setTargetDestination(resolvePostLoginRoute(user?.role));
       setShowLoading(true);
     } catch (err) {
       setErrorMsg(err.message || 'Authentication failed. Please verify credentials.');
@@ -76,7 +102,7 @@ export default function AuthPortalPage() {
 
   // Quick Visitor Entry through loading screen
   const handleVisitorEnter = () => {
-    setTargetDestination('/dashboard');
+    setTargetDestination(resolvePostLoginRoute('visitor'));
     setShowLoading(true);
   };
 
@@ -85,7 +111,7 @@ export default function AuthPortalPage() {
     return (
       <LoadingScreen
         onComplete={() => {
-          navigate(targetDestination);
+          navigate(targetDestination, { replace: true });
         }}
         targetRoute={targetDestination}
       />
@@ -126,7 +152,7 @@ export default function AuthPortalPage() {
           </span>
 
           <button
-            onClick={() => setFlippedCard(flippedCard === 'admin' ? null : 'admin')}
+            onClick={() => handleSelectPortal(flippedCard === 'admin' ? null : 'admin')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition backdrop-blur-md ${
               flippedCard === 'admin'
                 ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold'
@@ -176,7 +202,7 @@ export default function AuthPortalPage() {
             >
               {/* FRONT FACE: Card Overview (Click anywhere to flip) */}
               <div
-                onClick={() => setFlippedCard('student')}
+                onClick={() => handleSelectPortal('student')}
                 className="absolute inset-0 backface-hidden rounded-3xl bg-slate-900/80 backdrop-blur-xl border border-emerald-500/30 hover:border-emerald-500/80 transition-all duration-300 p-6 sm:p-7 flex flex-col justify-between shadow-2xl cursor-pointer hover:shadow-emerald-500/10 group"
               >
                 <div className="space-y-4">
@@ -204,7 +230,7 @@ export default function AuthPortalPage() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setFlippedCard('student');
+                        handleSelectPortal('student');
                       }}
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-950/80 group-hover:bg-emerald-600 text-emerald-300 group-hover:text-white border border-emerald-500/40 transition-colors text-xs font-bold tracking-wider"
                     >
@@ -262,7 +288,7 @@ export default function AuthPortalPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setFlippedCard(null)}
+                      onClick={() => handleSelectPortal(null)}
                       className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg hover:bg-slate-800 transition"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
@@ -350,7 +376,7 @@ export default function AuthPortalPage() {
             >
               {/* FRONT FACE: Card Overview (Click anywhere to flip) */}
               <div
-                onClick={() => setFlippedCard('faculty')}
+                onClick={() => handleSelectPortal('faculty')}
                 className="absolute inset-0 backface-hidden rounded-3xl bg-slate-900/80 backdrop-blur-xl border border-rose-500/30 hover:border-rose-500/80 transition-all duration-300 p-6 sm:p-7 flex flex-col justify-between shadow-2xl cursor-pointer hover:shadow-rose-500/10 group"
               >
                 <div className="space-y-4">
@@ -378,7 +404,7 @@ export default function AuthPortalPage() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setFlippedCard('faculty');
+                        handleSelectPortal('faculty');
                       }}
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-950/80 group-hover:bg-rose-600 text-rose-300 group-hover:text-white border border-rose-500/40 transition-colors text-xs font-bold tracking-wider"
                     >
@@ -436,7 +462,7 @@ export default function AuthPortalPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setFlippedCard(null)}
+                      onClick={() => handleSelectPortal(null)}
                       className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg hover:bg-slate-800 transition"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
@@ -523,7 +549,7 @@ export default function AuthPortalPage() {
                 <h3 className="text-base font-bold text-white uppercase">Campus Administrator</h3>
               </div>
               <button
-                onClick={() => setFlippedCard(null)}
+                onClick={() => handleSelectPortal(null)}
                 className="text-slate-400 hover:text-white p-1"
               >
                 ✕

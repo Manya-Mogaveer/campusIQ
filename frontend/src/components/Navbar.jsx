@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import {
   Compass,
@@ -11,6 +11,7 @@ import {
 export default function Navbar({ onToggleSidebar }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   return (
     <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs">
@@ -69,6 +70,7 @@ export default function Navbar({ onToggleSidebar }) {
               <div className="flex items-center gap-2">
                 <Link
                   to="/auth"
+                  state={{ from: location }}
                   className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition"
                 >
                   <LogIn className="w-3.5 h-3.5" />

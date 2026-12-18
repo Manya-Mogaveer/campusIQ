@@ -32,8 +32,9 @@ def test_admin_draws_pathway_and_calculates_segment_distances():
     assert login_response.status_code == 200
     headers = {"Authorization": f"Bearer {login_response.json()['access_token']}"}
 
-    start = {"id": "node-gate-main", "lat": 12.874628, "lng": 74.940035}
-    end = {"id": "node-ent-ece", "lat": 12.873892, "lng": 74.939373}
+    nodes = client.get("/api/navigation/nodes").json()
+    start = next(node for node in nodes if node["id"] == "node-gate-main")
+    end = next(node for node in nodes if node["id"] == "node-ent-ece")
     waypoint = {"lat": 12.8742, "lng": 74.9398}
     result = None
     try:
